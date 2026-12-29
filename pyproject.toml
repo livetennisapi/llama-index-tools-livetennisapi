@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "llama-index-tools-livetennisapi"
-version = "0.1.0"
+version = "0.1.1"
 description = "llama-index tools Live Tennis API integration — FREE-tier live scores, players, rankings and fixtures"
 authors = [{name = "Synapse Research Ltd", email = "hello@livetennisapi.com"}]
 maintainers = [{name = "Synapse Research Ltd", email = "hello@livetennisapi.com"}]

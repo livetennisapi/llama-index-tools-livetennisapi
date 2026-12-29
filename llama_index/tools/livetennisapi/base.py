@@ -22,6 +22,10 @@ DEFAULT_BASE_URL = "https://api.livetennisapi.com/api/public/v1"
 # API libraries keeps working.
 _ENV_KEYS = ("LIVETENNIS_API_KEY", "LIVETENNISAPI_KEY")
 
+# The plans a 403 body may name in ``upgrade_tier``.
+_PLANS = ("FREE", "BASIC", "PRO", "ULTRA")
+_PRICING_URL = "https://livetennisapi.com/#pricing"
+
 
 class LiveTennisAPIError(RuntimeError):
     """Raised when the Live Tennis API returns a non-2xx response.
@@ -30,6 +34,8 @@ class LiveTennisAPIError(RuntimeError):
         status_code: The HTTP status code, or ``None`` for a transport error.
         code: The stable machine-readable ``error`` code from the API body,
             when one was present (e.g. ``upgrade_required``, ``rate_limited``).
+        required_tier: On a 403, the plan the API names in the body's
+            ``upgrade_tier``, upper-cased. ``None`` when it names no known plan.
     """
 
     def __init__(
@@ -37,10 +43,12 @@ class LiveTennisAPIError(RuntimeError):
         message: str,
         status_code: Optional[int] = None,
         code: Optional[str] = None,
+        required_tier: Optional[str] = None,
     ) -> None:
         super().__init__(message)
         self.status_code = status_code
         self.code = code
+        self.required_tier = required_tier
 
 
 class LiveTennisAPIToolSpec(BaseToolSpec):
@@ -54,7 +62,7 @@ class LiveTennisAPIToolSpec(BaseToolSpec):
     The FREE tier allows 30 requests/minute and 100 requests/day, which suits
     development, testing, and periodic (~15-minute) checks rather than
     continuous fast polling. Historical results, point-by-point tapes, market
-    prices, and model win-probability live on the paid tiers (BASIC, PRO,
+    prices, and model win-probability live on the paid tiers (BASIC and
     ULTRA) and are intentionally not implemented here; the per-method docstrings
     note where a richer answer needs one of those tiers.
 
@@ -133,11 +141,15 @@ class LiveTennisAPIToolSpec(BaseToolSpec):
     def _raise_for_status(resp: httpx.Response, path: str) -> None:
         code: Optional[str] = None
         detail: Optional[str] = None
+        plan: Optional[str] = None
         try:
             body = resp.json()
             if isinstance(body, dict):
                 code = body.get("error")
                 detail = body.get("detail")
+                tier = body.get("upgrade_tier")
+                if isinstance(tier, str) and tier.strip().upper() in _PLANS:
+                    plan = tier.strip().upper()
         except ValueError:
             pass
 
@@ -154,10 +166,9 @@ class LiveTennisAPIToolSpec(BaseToolSpec):
                 "LIVETENNIS_API_KEY or the api_key argument."
             )
         elif status == 403:
-            base = (
-                f"{base}. This data requires a higher tier than FREE. See the "
-                "tiers at https://livetennisapi.com."
-            )
+            # Name a plan only when the API named one.
+            needs = f"the {plan} plan" if plan else "a higher plan"
+            base = f"{base}. This endpoint needs {needs}. See {_PRICING_URL}"
         elif status == 404:
             base = f"{base}. No such resource."
         elif status == 429:
@@ -165,7 +176,12 @@ class LiveTennisAPIToolSpec(BaseToolSpec):
                 f"{base}. Rate limit hit — the FREE tier allows 30 req/min and "
                 "100 req/day. Slow down or upgrade."
             )
-        raise LiveTennisAPIError(base, status_code=status, code=code)
+        raise LiveTennisAPIError(
+            base,
+            status_code=status,
+            code=code,
+            required_tier=plan if status == 403 else None,
+        )
 
     def __del__(self) -> None:  # best-effort cleanup
         client = getattr(self, "_client", None)
@@ -363,8 +379,8 @@ class LiveTennisAPIToolSpec(BaseToolSpec):
             The player's bio, their current ranking and ranking points, and a
             ``ratings`` object carrying their current Elo (the current Elo is
             free on this object). The point-in-time as-of Elo tape and the
-            rank-ordered rankings LISTING are separate paid surfaces (ULTRA and
-            PRO respectively) and are not returned here.
+            rank-ordered rankings LISTING are separate ULTRA surfaces and are
+            not returned here.
         """
         player = self._get(f"players/{int(player_id)}")
         if not isinstance(player, dict):
