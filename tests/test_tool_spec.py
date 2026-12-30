@@ -280,7 +280,7 @@ def test_get_fixtures():
     "status,code,needle",
     [
         (401, "unauthorized", "missing or invalid"),
-        (403, "upgrade_required", "higher tier"),
+        (403, "upgrade_required", "needs a higher plan"),
         (404, "not_found", "No such resource"),
         (429, "rate_limited", "Rate limit"),
     ],
@@ -292,6 +292,34 @@ def test_http_errors_raise(status, code, needle):
     assert exc.value.status_code == status
     assert exc.value.code == code
     assert needle in str(exc.value)
+
+
+@pytest.mark.parametrize("value", ["ultra", "ULTRA", " Ultra "])
+def test_403_naming_ultra_names_ultra(value):
+    body = {"error": "upgrade_required", "upgrade_tier": value}
+    spec, _ = make_spec({"/players/7": (403, body)})
+    with pytest.raises(LiveTennisAPIError) as exc:
+        spec.get_player(7)
+    assert exc.value.required_tier == "ULTRA"
+    assert str(exc.value) == (
+        "403 from players/7 (upgrade_required). This endpoint needs the ULTRA "
+        "plan. See https://livetennisapi.com/#pricing"
+    )
+
+
+@pytest.mark.parametrize("value", [None, "platinum", "", 3])
+def test_403_naming_no_plan_says_a_higher_plan(value):
+    body = {"error": "upgrade_required"}
+    if value is not None:
+        body["upgrade_tier"] = value
+    spec, _ = make_spec({"/players/7": (403, body)})
+    with pytest.raises(LiveTennisAPIError) as exc:
+        spec.get_player(7)
+    assert exc.value.required_tier is None
+    assert str(exc.value) == (
+        "403 from players/7 (upgrade_required). This endpoint needs a higher "
+        "plan. See https://livetennisapi.com/#pricing"
+    )
 
 
 def test_transport_error_wrapped():

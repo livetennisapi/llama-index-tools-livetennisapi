@@ -95,12 +95,14 @@ current pricing):
 
 - **BASIC** — completed-match history, point-by-point tapes, head-to-head, and
   the 1968–2022 results archive.
-- **PRO** — match events, market prices, bulk history packages, and the
-  rank-ordered rankings *listing* (a single player's own ranking stays FREE and
-  is returned by `get_player`).
-- **ULTRA** — model win-probability and in-play statistics on the live score,
-  per-player as-of rankings, the as-of Elo tape, rally charting, and the
-  WebSocket feed.
+- **PRO** is the BASIC data with 10,000 calls a day and 300 a minute.
+- **ULTRA** has match events, market prices, bulk history packages, player
+  statistics and the rank-ordered rankings *listing* since 30 December 2026.
+  A Pro subscription that was active when the change took effect keeps these
+  while it runs. A single player's own ranking stays FREE and is returned by
+  `get_player`. ULTRA also has model
+  win-probability and in-play statistics on the live score. It has per-player
+  as-of rankings, the as-of Elo tape, rally charting and the WebSocket feed.
 
 ## Development
 
